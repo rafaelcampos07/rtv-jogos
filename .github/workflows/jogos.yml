@@ -1,0 +1,45 @@
+name: Jogos de Hoje
+
+# A cada 30 min (o GitHub pode atrasar alguns minutos). Também dá para rodar na mão (Actions > Run workflow).
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: jogos
+  cancel-in-progress: false
+
+jobs:
+  gerar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      # Arquivo anterior (reaproveita "amanhã" entre as consultas de 3 em 3 h)
+      - name: Baixar jogos.json atual
+        run: |
+          mkdir -p site
+          git fetch origin gh-pages --depth=1 && git show origin/gh-pages:jogos.json > site/jogos.json || echo "primeira execução"
+
+      - name: Gerar jogos.json
+        env:
+          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+          SAIDA: site/jogos.json
+        run: python robo.py
+
+      # Publica só o arquivo, num commit único (o histórico não cresce a cada 30 min)
+      - name: Publicar no GitHub Pages
+        run: |
+          cd site
+          touch .nojekyll
+          git init -q -b gh-pages
+          git config user.name "rtv-robo"
+          git config user.email "rtv-robo@users.noreply.github.com"
+          git add jogos.json .nojekyll
+          git commit -q -m "jogos $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages
