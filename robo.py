@@ -269,9 +269,9 @@ def gerar_banners(dias):
     pasta = os.path.join(os.path.dirname(SAIDA) or ".", "banners")
     os.makedirs(pasta, exist_ok=True)
     escolhidos = sorted((j for d in dias.values() for j in d["jogos"]
-                         if j["sport"] == "Futebol" and j["importance"] >= 40 and j["state"] != "post"
+                         if j["sport"] == "Futebol" and j["state"] != "post"
                          and j["home"].get("logo") and j["away"].get("logo")),
-                        key=lambda j: -j["importance"])[:16]
+                        key=lambda j: -j["importance"])[:60]  # todos com escudo (feminino/base também)
     feitos = set()
     for j in escolhidos:
         nome = f"{j['id']}-v5.png"  # v5: muda quando o visual muda (refaz os banners)
