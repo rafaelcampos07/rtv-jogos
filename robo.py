@@ -274,7 +274,7 @@ def gerar_banners(dias):
                         key=lambda j: -j["importance"])[:16]
     feitos = set()
     for j in escolhidos:
-        nome = f"{j['id']}-v4.png"  # v4: muda quando o visual muda (refaz os banners)
+        nome = f"{j['id']}-v5.png"  # v5: muda quando o visual muda (refaz os banners)
         caminho = os.path.join(pasta, nome)
         if not os.path.exists(caminho):
             try:

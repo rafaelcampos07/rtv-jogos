@@ -161,8 +161,21 @@ def fundo_pronto(liga, desenho):
             continue
         k = _chave(base)
         k = APELIDOS.get(k, k)
-        if k and (k in nome_liga or k == desenho):
+        if k and k != "padrao" and (k in nome_liga or k == desenho):
             img = Image.open(os.path.join(pasta, arq)).convert("RGB")
+            esc = max(W / img.width, H / img.height)
+            img = img.resize((math.ceil(img.width * esc), math.ceil(img.height * esc)), Image.LANCZOS)
+            x, y = (img.width - W) // 2, (img.height - H) // 2
+            return img.crop((x, y, x + W, y + H)).convert("RGBA")
+    return fundo_padrao()
+
+
+def fundo_padrao():
+    """fundos/padrao.*: os jogos sem fundo próprio (Mundial, outras ligas)."""
+    for ext in ("png", "jpg", "jpeg", "webp"):
+        caminho = os.path.join(AQUI, "fundos", f"padrao.{ext}")
+        if os.path.exists(caminho):
+            img = Image.open(caminho).convert("RGB")
             esc = max(W / img.width, H / img.height)
             img = img.resize((math.ceil(img.width * esc), math.ceil(img.height * esc)), Image.LANCZOS)
             x, y = (img.width - W) // 2, (img.height - H) // 2
@@ -174,7 +187,7 @@ def fundo(t, semente, liga=""):
     cima, baixo, destaque, desenho = t
     pronto = fundo_pronto(liga, desenho)
     if pronto is not None:
-        return escurecer_base(pronto)
+        return pronto
     if desenho == "champions":
         return escurecer_base(fundo_champions(rgb(cima), rgb(baixo), rgb(destaque), semente))
     if desenho == "premier":
@@ -272,32 +285,28 @@ def texto_central(dr, txt, cx, y, fonte, maxw):
 
 
 def banner(jogo, saida):
-    """Composição 16:9 na área segura do card: em cima fica o horário (0–22%), embaixo os canais (78–100%).
-    Escudos (200 px) e nomes ficam no meio, sem nada por cima."""
+    """Estilo das artes do Rafael: o fundo já traz o "X" brilhante no centro; escudos um de cada lado,
+    nomes embaixo e o logo do campeonato no canto superior direito (a arte da Premier já tem o leão).
+    Área segura do card: horário em cima à esquerda, canais embaixo."""
     t = tema(jogo.get("league"))
     img = fundo(t, jogo["id"], jogo.get("league"))
-    cy = int(H * .44)
-    colar_escudo(img, baixar_img(jogo["home"].get("logo")), int(W * .25), cy, 200)
-    colar_escudo(img, baixar_img(jogo["away"].get("logo")), int(W * .75), cy, 200)
+    cy = int(H * .50)
+    colar_escudo(img, baixar_img(jogo["home"].get("logo")), int(W * .22), cy, 210)
+    colar_escudo(img, baixar_img(jogo["away"].get("logo")), int(W * .78), cy, 210)
     dr = ImageDraw.Draw(img)
-    liga = baixar_img(jogo.get("leagueLogo"))
-    if liga is not None:
-        r = 50
-        yl = cy - 30
-        sombra = Image.new("RGBA", img.size, (0, 0, 0, 0))
-        ImageDraw.Draw(sombra).ellipse([W / 2 - r, yl - r + 6, W / 2 + r, yl + r + 6], fill=(0, 0, 0, 120))
-        img.alpha_composite(sombra.filter(ImageFilter.GaussianBlur(8)))
-        dr = ImageDraw.Draw(img)
-        dr.ellipse([W / 2 - r, yl - r, W / 2 + r, yl + r], fill=(255, 255, 255, 240))
-        liga.thumbnail((70, 70), Image.LANCZOS)
-        img.alpha_composite(liga, (W // 2 - liga.width // 2, yl - liga.height // 2))
-        dr = ImageDraw.Draw(img)
-        y_x = yl + r + 8
-    else:
-        y_x = cy - 36
-    texto_central(dr, "X", W // 2, y_x, ImageFont.truetype(FONTE, 56), 100)
+    liga_nome = (jogo.get("league") or "").lower()
+    if "premier league" not in liga_nome:  # a arte da Premier já tem o logo
+        liga = baixar_img(jogo.get("leagueLogo"))
+        if liga is not None:
+            r = 56
+            cx_l, cy_l = W - 40 - r, 40 + r
+            dr.ellipse([cx_l - r, cy_l - r, cx_l + r, cy_l + r], fill=(255, 255, 255, 235))
+            esc = 80 / max(liga.width, liga.height)
+            liga = liga.resize((max(1, round(liga.width * esc)), max(1, round(liga.height * esc))), Image.LANCZOS)
+            img.alpha_composite(liga, (cx_l - liga.width // 2, cy_l - liga.height // 2))
+            dr = ImageDraw.Draw(img)
     f_nome = ImageFont.truetype(FONTE, 44)
-    texto_central(dr, jogo["home"]["name"], int(W * .25), int(H * .60), f_nome, 460)
-    texto_central(dr, jogo["away"]["name"], int(W * .75), int(H * .60), f_nome, 460)
+    texto_central(dr, jogo["home"]["name"], int(W * .22), int(H * .66), f_nome, 420)
+    texto_central(dr, jogo["away"]["name"], int(W * .78), int(H * .66), f_nome, 420)
     img.convert("RGB").save(saida, "PNG", optimize=True)
     return saida
