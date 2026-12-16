@@ -370,7 +370,8 @@ _MODELO = None
 
 
 def _modelo():
-    """Modelo em 1280x720 + máscaras dos dois lados (pela cor) e o brilho de cada pixel, calculados uma vez."""
+    """Modelo em 1280x720 e, por pixel: lado (0 = esquerda/mandante, 1 = direita/visitante) e quanto é "colorido".
+    Tudo suavizado: o corte seco pela cor deixava manchas nas bordas e nos pontos escuros do centro."""
     global _MODELO
     if _MODELO is None:
         import numpy as np
@@ -379,10 +380,19 @@ def _modelo():
         mx, mn = a.max(axis=2), a.min(axis=2)
         v = mx
         s = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0)
-        r, g, bb = a[..., 0], a[..., 1], a[..., 2]
-        azul = (bb >= g) & (bb > r) & (s > 0.25)
-        verde = (g > bb) & (g > r) & (s > 0.25)
-        _MODELO = (a, v, s, azul, verde)
+        # lado: verde (g) contra azul (b), muito suavizado (o modelo tem ruído de compressão)
+        dif = (a[..., 1] - a[..., 2])
+        dif_img = Image.fromarray(np.clip((dif + 1) * 127.5, 0, 255).astype("uint8"), "L").filter(ImageFilter.GaussianBlur(10))
+        d = np.asarray(dif_img).astype(np.float32) / 127.5 - 1
+        lado = 1 / (1 + np.exp(-d * 40))
+        # quanto o pixel é "cor" (linhas, X e faixa clara não são): saturação suavizada
+        cor = np.clip((s - 0.10) / 0.30, 0, 1)
+        cor_img = Image.fromarray((cor * 255).astype("uint8"), "L").filter(ImageFilter.GaussianBlur(2))
+        cor = np.asarray(cor_img).astype(np.float32) / 255.0
+        # brilho suavizado: tira o ruído de compressão sem apagar as linhas
+        v_img = Image.fromarray((v * 255).astype("uint8"), "L").filter(ImageFilter.GaussianBlur(1.2))
+        vs = np.asarray(v_img).astype(np.float32) / 255.0
+        _MODELO = (a, vs, s, lado, cor)
     return _MODELO
 
 
@@ -427,55 +437,50 @@ def _pintar(alvo_rgb, v, s):
 
 
 def _logo_branco(logo, altura):
-    """Logo da competição minimalista: silhueta branca, sem fundo."""
-    esc = altura / logo.height
-    if logo.width * esc > altura * 1.8:
-        esc = altura * 1.8 / logo.width
-    logo = logo.resize((max(1, round(logo.width * esc)), max(1, round(logo.height * esc))), Image.LANCZOS)
+    """Logo da competição em branco a partir do próprio PNG: a forma é o contorno transparente do arquivo
+    (partes brancas de dentro viram recorte, para manter o desenho). Logo sem transparência (quadro cheio): None."""
     import numpy as np
     arr = np.asarray(logo.convert("RGBA")).astype(np.int16)
-    # Forma = pixels visíveis que não são o fundo branco/quase branco (logos da API às vezes vêm em quadro branco)
-    claro = (arr[..., 0] > 225) & (arr[..., 1] > 225) & (arr[..., 2] > 225)
-    forma = (arr[..., 3] > 40) & ~claro
-    visivel = arr[..., 3] > 40
-    ys, xs = np.nonzero(visivel)
-    caixa = (ys.max() - ys.min() + 1) * (xs.max() - xs.min() + 1) if len(ys) else 1
-    if visivel.sum() > 0.88 * caixa:  # parte visível é um retângulo cheio: logo em quadro
-        # Logo em bloco cheio (quadro com o desenho dentro): a forma é o que contrasta com o fundo do bloco,
-        # ou seja, a menor das duas partes (clara ou escura)
-        lum = arr[..., 0] * .3 + arr[..., 1] * .59 + arr[..., 2] * .11
-        clara = visivel & (lum > 170)
-        escura = visivel & (lum < 110)
-        forma = clara if clara.sum() <= escura.sum() else escura
-    alpha = Image.fromarray((forma * 255).astype("uint8"), "L")
-    branco = Image.new("RGBA", logo.size, (255, 255, 255, 0))
-    branco.putalpha(alpha)
-    return branco
+    al = arr[..., 3]
+    if (al < 30).mean() < 0.05:
+        return None  # sem fundo transparente: ficaria um bloco branco
+    claro = (arr[..., 0] > 235) & (arr[..., 1] > 235) & (arr[..., 2] > 235)
+    forma = np.where(claro, 0, al).astype("uint8")
+    # recorta o espaço vazio em volta
+    ys, xs = np.nonzero(forma > 30)
+    if len(ys) == 0:
+        return None
+    forma = forma[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    branco = Image.new("RGBA", (forma.shape[1], forma.shape[0]), (255, 255, 255, 0))
+    branco.putalpha(Image.fromarray(forma, "L"))
+    esc = altura / branco.height
+    if branco.width * esc > altura * 2:
+        esc = altura * 2 / branco.width
+    return branco.resize((max(1, round(branco.width * esc)), max(1, round(branco.height * esc))), Image.LANCZOS)
 
 
 def banner(jogo, saida):
+    """Só o fundo: modelo nas cores dos times + logo da competição. Escudos e nomes quem desenha é o app
+    (mesma fonte em todos os cards)."""
     import numpy as np
-    a, v, s, azul, verde = _modelo()
+    a, v, s, lado, cor = _modelo()
     l_casa = baixar_img(jogo["home"].get("logo"))
     l_fora = baixar_img(jogo["away"].get("logo"))
     c_casa = cor_do_escudo(l_casa) or rgb(jogo.get("homeColor") or "#1d3b7a")
     c_fora = cor_do_escudo(l_fora) or rgb(jogo.get("awayColor") or "#0a6b3a")
-    out = a.copy()
-    out[azul] = _pintar(c_casa, v, s)[azul]
-    out[verde] = _pintar(c_fora, v, s)[verde]
-    img = Image.fromarray((out * 255).astype("uint8"), "RGB").convert("RGBA")
-    cy = int(H * .50)
-    colar_escudo(img, l_casa, int(W * .22), cy, 210)
-    colar_escudo(img, l_fora, int(W * .78), cy, 210)
-    dr = ImageDraw.Draw(img)
-    f_nome = ImageFont.truetype(FONTE, 44)
-    texto_central(dr, jogo["home"]["name"], int(W * .22), int(H * .66), f_nome, 420)
-    texto_central(dr, jogo["away"]["name"], int(W * .78), int(H * .66), f_nome, 420)
+    sat = np.full(v.shape, 0.75, np.float32)
+    p_casa = _pintar(c_casa, v, sat)
+    p_fora = _pintar(c_fora, v, sat)
+    lado3, cor3 = lado[..., None], cor[..., None]
+    pintado = p_casa * (1 - lado3) + p_fora * lado3
+    out = a * (1 - cor3) + pintado * cor3
+    img = Image.fromarray((np.clip(out, 0, 1) * 255).astype("uint8"), "RGB").convert("RGBA")
     liga = baixar_img(jogo.get("leagueLogo"))
     if liga is not None:
-        lb = _logo_branco(liga, 70)
-        img.alpha_composite(lb, (W - 56 - lb.width, 48))
-    img.convert("RGB").save(saida, "JPEG", quality=88, optimize=True, progressive=True)
+        lb = _logo_branco(liga, 86)
+        if lb is not None:
+            img.alpha_composite(lb, (W - 56 - lb.width, 44))
+    img.convert("RGB").save(saida, "JPEG", quality=90, optimize=True, progressive=True)
     return saida
 
 
