@@ -286,10 +286,10 @@ def gerar_banners(dias):
                              or not j["sport"] in ("Futebol", "Futebol Feminino"))
                          and (j["sport"].startswith("Futebol") and j["sport"] != "Futebol Americano"
                               or banners.arte_da_liga(j.get("league"), j["sport"], j.get("country") or "") is not None)),
-                        key=lambda j: -j["importance"])[:90]
+                        key=lambda j: -j["importance"])[:250]  # todos os que ainda vão acontecer
     feitos = set()
     for j in escolhidos:
-        nome = f"{j['id']}-v6.png"  # v6: artes novas com logo da competição (refaz os banners)
+        nome = f"{j['id']}-v6.jpg"  # v6: artes novas com logo da competição; JPG (~10x menor que PNG)
         caminho = os.path.join(pasta, nome)
         if not os.path.exists(caminho):
             try:

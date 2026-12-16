@@ -342,5 +342,5 @@ def banner(jogo, saida):
     f_nome = ImageFont.truetype(FONTE, 44)
     texto_central(dr, jogo["home"]["name"], int(W * .22), int(H * .66), f_nome, 420)
     texto_central(dr, jogo["away"]["name"], int(W * .78), int(H * .66), f_nome, 420)
-    img.convert("RGB").save(saida, "PNG", optimize=True)
+    img.convert("RGB").save(saida, "JPEG", quality=86, optimize=True, progressive=True)
     return saida
