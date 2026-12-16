@@ -202,7 +202,9 @@ def espn_jogos(esporte, liga, nome_esporte, nome_liga, peso, dia):
             "start": int(datetime.fromisoformat(e["date"].replace("Z", "+00:00")).timestamp() * 1000),
             "state": estado, "clock": st.get("shortDetail", "") if estado == "in" else "",
             "home": time_(times["home"]), "away": time_(times["away"]),
-            "broadcasters": emissoras, "leagueWeight": peso,
+            # Emissoras da ESPN são as dos EUA ("TNT" lá é esporte; aqui é canal de filmes): não servem
+            # para achar o canal na lista brasileira. Ficam só como informação.
+            "broadcasters": [], "usBroadcasters": emissoras, "leagueWeight": peso,
         })
     return out
 
