@@ -364,36 +364,117 @@ def circulo_time(img, cx, cy, logo, nome):
         dr.text((cx - w / 2, cy - 52), ini, font=f, fill=(24, 24, 28, 255))
 
 
+# ---------------- Modelo do Rafael (fundos/modelo.png) recolorido com as cores dos times ----------------
+# Lado esquerdo (azul no modelo) = mandante; lado direito (verde) = visitante. Linhas, X e faixa clara ficam iguais.
+_MODELO = None
+
+
+def _modelo():
+    """Modelo em 1280x720 + máscaras dos dois lados (pela cor) e o brilho de cada pixel, calculados uma vez."""
+    global _MODELO
+    if _MODELO is None:
+        import numpy as np
+        img = _abrir_ajustado(os.path.join(AQUI, "fundos", "modelo.png")).convert("RGB")
+        a = np.asarray(img).astype(np.float32) / 255.0
+        mx, mn = a.max(axis=2), a.min(axis=2)
+        v = mx
+        s = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0)
+        r, g, bb = a[..., 0], a[..., 1], a[..., 2]
+        azul = (bb >= g) & (bb > r) & (s > 0.25)
+        verde = (g > bb) & (g > r) & (s > 0.25)
+        _MODELO = (a, v, s, azul, verde)
+    return _MODELO
+
+
+def cor_do_escudo(logo):
+    """Cor principal do escudo: a cor saturada mais frequente (fundo transparente, branco e preto não contam)."""
+    if logo is None:
+        return None
+    import colorsys
+    from collections import Counter
+    im = logo.convert("RGBA").resize((64, 64))
+    caixas = Counter(); soma = {}
+    for r, g, b, al in im.getdata():
+        if al < 200:
+            continue
+        h, sat, val = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
+        if sat < 0.35 or val < 0.22:
+            continue
+        k = int(h * 18)
+        caixas[k] += 1
+        soma.setdefault(k, [0, 0, 0]); soma[k][0] += r; soma[k][1] += g; soma[k][2] += b
+    if not caixas:
+        # escudo preto/branco/cinza: cinza escuro neutro
+        return (70, 70, 74)
+    k = caixas.most_common(1)[0][0]
+    n = caixas[k]
+    return tuple(int(c / n) for c in soma[k])
+
+
+def _pintar(alvo_rgb, v, s):
+    """Pinta com a cor do time mantendo o claro/escuro do modelo (cores ficam escuras como no modelo)."""
+    import numpy as np, colorsys
+    th, ts, tv = colorsys.rgb_to_hsv(*(c / 255 for c in alvo_rgb))
+    nv = np.clip(v * (0.75 + 0.9 * tv), 0, 1)
+    ns = np.clip(ts * np.minimum(1, s / 0.75), 0, 1)
+    c = nv * ns
+    x = c * (1 - abs((th * 6) % 2 - 1))
+    m = nv - c
+    i = int(th * 6) % 6
+    combos = [(c, x, 0 * c), (x, c, 0 * c), (0 * c, c, x), (0 * c, x, c), (x, 0 * c, c), (c, 0 * c, x)]
+    r, g, b = combos[i]
+    return np.stack([r + m, g + m, b + m], axis=-1)
+
+
+def _logo_branco(logo, altura):
+    """Logo da competição minimalista: silhueta branca, sem fundo."""
+    esc = altura / logo.height
+    if logo.width * esc > altura * 1.8:
+        esc = altura * 1.8 / logo.width
+    logo = logo.resize((max(1, round(logo.width * esc)), max(1, round(logo.height * esc))), Image.LANCZOS)
+    import numpy as np
+    arr = np.asarray(logo.convert("RGBA")).astype(np.int16)
+    # Forma = pixels visíveis que não são o fundo branco/quase branco (logos da API às vezes vêm em quadro branco)
+    claro = (arr[..., 0] > 225) & (arr[..., 1] > 225) & (arr[..., 2] > 225)
+    forma = (arr[..., 3] > 40) & ~claro
+    visivel = arr[..., 3] > 40
+    ys, xs = np.nonzero(visivel)
+    caixa = (ys.max() - ys.min() + 1) * (xs.max() - xs.min() + 1) if len(ys) else 1
+    if visivel.sum() > 0.88 * caixa:  # parte visível é um retângulo cheio: logo em quadro
+        # Logo em bloco cheio (quadro com o desenho dentro): a forma é o que contrasta com o fundo do bloco,
+        # ou seja, a menor das duas partes (clara ou escura)
+        lum = arr[..., 0] * .3 + arr[..., 1] * .59 + arr[..., 2] * .11
+        clara = visivel & (lum > 170)
+        escura = visivel & (lum < 110)
+        forma = clara if clara.sum() <= escura.sum() else escura
+    alpha = Image.fromarray((forma * 255).astype("uint8"), "L")
+    branco = Image.new("RGBA", logo.size, (255, 255, 255, 0))
+    branco.putalpha(alpha)
+    return branco
+
+
 def banner(jogo, saida):
-    esporte = jogo.get("sport") or ""
-    pais = jogo.get("country") or ""
-    k = chave_arte(jogo.get("league"), esporte, pais)
-    img = fundo_c(k)
-    cy = 270
-    for frac, t in ((.30, jogo["home"]), (.70, jogo["away"])):
-        circulo_time(img, int(W * frac), cy, baixar_img(t.get("logo")), t.get("name"))
+    import numpy as np
+    a, v, s, azul, verde = _modelo()
+    l_casa = baixar_img(jogo["home"].get("logo"))
+    l_fora = baixar_img(jogo["away"].get("logo"))
+    c_casa = cor_do_escudo(l_casa) or rgb(jogo.get("homeColor") or "#1d3b7a")
+    c_fora = cor_do_escudo(l_fora) or rgb(jogo.get("awayColor") or "#0a6b3a")
+    out = a.copy()
+    out[azul] = _pintar(c_casa, v, s)[azul]
+    out[verde] = _pintar(c_fora, v, s)[verde]
+    img = Image.fromarray((out * 255).astype("uint8"), "RGB").convert("RGBA")
+    cy = int(H * .50)
+    colar_escudo(img, l_casa, int(W * .22), cy, 210)
+    colar_escudo(img, l_fora, int(W * .78), cy, 210)
     dr = ImageDraw.Draw(img)
-    for frac, t in ((.30, jogo["home"]), (.70, jogo["away"])):
-        txt = (t.get("name") or "").upper()
-        # Nome longo: diminui a letra (até 34) antes de cortar
-        tam = 44
-        f_nome = ImageFont.truetype(FONTE, tam)
-        while dr.textlength(txt, font=f_nome) > 470 and tam > 34:
-            tam -= 2
-            f_nome = ImageFont.truetype(FONTE, tam)
-        while dr.textlength(txt, font=f_nome) > 470 and len(txt) > 4:
-            txt = txt[:-2] + "…"
-        w = dr.textlength(txt, font=f_nome)
-        dr.text((int(W * frac) - w / 2, 452 + (44 - tam) // 2), txt, font=f_nome, fill=(255, 255, 255, 255))
-    # Logo da competição, discreto, no canto de cima à direita (o app escreve o horário à esquerda)
+    f_nome = ImageFont.truetype(FONTE, 44)
+    texto_central(dr, jogo["home"]["name"], int(W * .22), int(H * .66), f_nome, 420)
+    texto_central(dr, jogo["away"]["name"], int(W * .78), int(H * .66), f_nome, 420)
     liga = baixar_img(jogo.get("leagueLogo"))
     if liga is not None:
-        r = 46
-        cx_l, cy_l = W - 48 - r, 44 + r
-        dr.ellipse([cx_l - r, cy_l - r, cx_l + r, cy_l + r], fill=(255, 255, 255, 255))
-        esc = 64 / max(liga.width, liga.height)
-        liga = liga.resize((max(1, round(liga.width * esc)), max(1, round(liga.height * esc))), Image.LANCZOS)
-        img.alpha_composite(liga, (cx_l - liga.width // 2, cy_l - liga.height // 2))
+        lb = _logo_branco(liga, 70)
+        img.alpha_composite(lb, (W - 56 - lb.width, 48))
     img.convert("RGB").save(saida, "JPEG", quality=88, optimize=True, progressive=True)
     return saida
 

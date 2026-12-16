@@ -282,21 +282,18 @@ def gerar_banners(dias):
     try:
         artes = os.path.join(os.path.dirname(SAIDA) or ".", "artes")
         os.makedirs(artes, exist_ok=True)
-        # Fundo minimalista de cada competição (sem times) para o app montar o card na hora
-        for k in banners.CORES:
-            destino = os.path.join(artes, k + ".jpg")
-            banners.fundo_c(k).convert("RGB").resize((960, 540)).save(destino, "JPEG", quality=88, optimize=True)
+        # Modelo (cores padrão) para o app montar o card na hora de jogo que não passa pelo robô
+        banners._abrir_ajustado(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fundos", "modelo.png"))             .convert("RGB").resize((960, 540)).save(os.path.join(artes, "modelo.jpg"), "JPEG", quality=88, optimize=True)
     except Exception as e:  # noqa: BLE001
         print(f"  artes: {e}", file=sys.stderr)
     escolhidos = sorted((j for d in dias.values() for j in d["jogos"]
                          if j["state"] != "post" and (
-                             # todo jogo ganha banner (sem escudo: só os nomes); fora do futebol, só com arte própria
-                             j["sport"].startswith("Futebol") and j["sport"] != "Futebol Americano"
-                             or banners.arte_da_liga(j.get("league"), j["sport"], j.get("country") or "") is not None)),
+                             # todo jogo ganha banner (mesmo modelo para todos os esportes; sem escudo: só os nomes)
+                             True)),
                         key=lambda j: -j["importance"])[:250]  # todos os que ainda vão acontecer
     feitos = set()
     for j in escolhidos:
-        nome = f"{j['id']}-v7.jpg"  # v7: estilo minimalista (cor chapada da competição)
+        nome = f"{j['id']}-v8.jpg"  # v8: modelo do Rafael recolorido com as cores dos times
         caminho = os.path.join(pasta, nome)
         if not os.path.exists(caminho):
             try:

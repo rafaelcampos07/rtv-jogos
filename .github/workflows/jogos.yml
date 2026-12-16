@@ -31,7 +31,7 @@ jobs:
           fi
 
       - name: Instalar Pillow (banners)
-        run: pip install --quiet pillow
+        run: pip install --quiet pillow numpy
 
       - name: Gerar jogos.json
         env:
