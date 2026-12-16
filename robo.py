@@ -278,6 +278,21 @@ def gerar_banners(dias):
         return
     pasta = os.path.join(os.path.dirname(SAIDA) or ".", "banners")
     os.makedirs(pasta, exist_ok=True)
+    # Artes soltas (artes/<chave>.jpg): o app monta o card na hora para jogo que só ele acha no guia (ex.: NBB)
+    try:
+        artes = os.path.join(os.path.dirname(SAIDA) or ".", "artes")
+        os.makedirs(artes, exist_ok=True)
+        fundos = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fundos")
+        for arq in os.listdir(fundos):
+            base, ext = os.path.splitext(arq)
+            if ext.lower() not in (".jpg", ".jpeg", ".png", ".webp"):
+                continue
+            destino = os.path.join(artes, banners._chave(base) + ".jpg")
+            if not os.path.exists(destino) or os.path.getmtime(destino) < os.path.getmtime(os.path.join(fundos, arq)):
+                im = banners._abrir_ajustado(os.path.join(fundos, arq)).convert("RGB")
+                im.resize((960, 540)).save(destino, "JPEG", quality=85, optimize=True, progressive=True)
+    except Exception as e:  # noqa: BLE001
+        print(f"  artes: {e}", file=sys.stderr)
     escolhidos = sorted((j for d in dias.values() for j in d["jogos"]
                          if j["state"] != "post" and (
                              # todo jogo ganha banner (sem escudo: só os nomes); fora do futebol, só com arte própria
