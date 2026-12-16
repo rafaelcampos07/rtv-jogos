@@ -11,27 +11,39 @@ import urllib.request
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-W, H = 1280, 640
+W, H = 1280, 720  # 16:9 = formato do card do app (nada é cortado)
 AQUI = os.path.dirname(os.path.abspath(__file__))
 FONTE = os.path.join(AQUI, "fontes", "Roboto-Black.ttf")
 FONTE2 = os.path.join(AQUI, "fontes", "Roboto-Bold.ttf")
 
 # tema: (cor de cima, cor de baixo, cor de destaque, desenho)
+# tema: (cor 1, cor 2, cor de destaque, desenho). Cores das identidades de cada competição;
+# desenho próprio (sem arte oficial). Champions e La Liga usam imagens prontas de fundos/.
 TEMAS = [
     (("champions league", "uefa champions"), ("#7a2cf0", "#0b1a7a", "#5ff3ff", "champions")),
-    (("intercontinental", "club world cup", "mundial de clubes"), ("#1c1405", "#000000", "#f5c542", "raios")),
-    (("libertadores",), ("#14110a", "#000000", "#e5b443", "raios")),
-    (("sul-americana", "sudamericana"), ("#0b2545", "#020617", "#f59e0b", "raios")),
+    (("intercontinental", "club world cup", "mundial de clubes"), ("#2a1d05", "#000000", "#e8b84a", "raios")),
+    # Libertadores: brandbook CONMEBOL = degradê dourado sobre preto
+    (("libertadores",), ("#17120a", "#000000", "#d4a53c", "raios")),
+    (("sul-americana", "sudamericana"), ("#0a2a6b", "#020b24", "#f7a600", "arcos")),
     (("premier league",), ("#8b3dff", "#08e8ff", "#3b0f6e", "premier")),
-    (("copa da liga inglesa", "league cup", "carabao"), ("#0f3d2e", "#03140e", "#34d399", "faixas")),
+    (("copa da liga inglesa", "league cup", "carabao"), ("#0f5132", "#03140e", "#7ee2a8", "faixas")),
     (("fa cup",), ("#0b2a5b", "#020617", "#e11d48", "faixas")),
-    (("brasileir",), ("#0b5d2a", "#02180b", "#facc15", "losango")),
-    (("copa do brasil",), ("#0b3d91", "#02122e", "#facc15", "losango")),
-    (("la liga", "copa do rei"), ("#7f1d1d", "#1c0505", "#fbbf24", "faixas")),
-    (("serie a", "copa da itália", "coppa italia"), ("#0c4a6e", "#021018", "#38bdf8", "faixas")),
-    (("bundesliga",), ("#7f1d1d", "#140303", "#f87171", "faixas")),
-    (("europa league",), ("#7c2d12", "#140602", "#fb923c", "estrelas")),
+    (("brasileir",), ("#0a7a35", "#021a0b", "#ffd400", "losango")),
+    (("copa do brasil",), ("#0b3d91", "#02122e", "#f2c230", "losango")),
+    (("copa do rei", "copa del rey"), ("#9b1111", "#1c0303", "#f2c230", "faixas")),
+    (("serie a", "copa da itália", "coppa italia"), ("#0d1b4c", "#00a3e0", "#e4003a", "premier")),
+    (("bundesliga", "copa da alemanha", "dfb"), ("#d20515", "#2a0003", "#ffffff", "faixas")),
+    (("ligue 1",), ("#091c3e", "#000814", "#dae025", "arcos")),
+    (("europa league",), ("#1a1a1a", "#000000", "#ff6900", "arcos")),
+    (("conference league",), ("#0b1d12", "#000000", "#00e05a", "arcos")),
     (("copa do mundo", "world cup"), ("#5b0f0f", "#0a0202", "#facc15", "raios")),
+    (("mls",), ("#001f5b", "#000a1f", "#9ec5ff", "faixas")),
+    (("liga portugal",), ("#002e5d", "#000c1a", "#ffb81c", "arcos")),
+    (("saudi", "saudita", "pro league"), ("#00573f", "#001a12", "#7cdbb0", "arcos")),
+    (("argentin", "liga profesional"), ("#3a7fc2", "#0b1e33", "#ffffff", "faixas")),
+    (("eredivisie",), ("#e85d04", "#1f0b00", "#ffffff", "faixas")),
+    (("paulist",), ("#111111", "#000000", "#e30613", "faixas")),
+    (("carioca",), ("#0b3d91", "#02122e", "#ffffff", "faixas")),
     (("nba",), ("#1d428a", "#050b1c", "#ef4444", "quadra")),
     (("nfl",), ("#013369", "#020a17", "#d50a0a", "faixas")),
 ]
@@ -201,6 +213,11 @@ def fundo(t, semente, liga=""):
             a1, a2 = k * math.pi / 18, k * math.pi / 18 + math.pi / 60
             dr.polygon([(cx, cy), (cx + 1600 * math.cos(a1), cy + 1600 * math.sin(a1)),
                         (cx + 1600 * math.cos(a2), cy + 1600 * math.sin(a2))], fill=ac + (28,))
+    elif desenho == "arcos":
+        cx, cy = W * .5, H * 1.15
+        for k in range(9):
+            r = 380 + k * 95
+            dr.arc([cx - r, cy - r, cx + r, cy + r], 190, 350, fill=ac + (110 - k * 10,), width=6 if k % 3 == 0 else 3)
     elif desenho == "faixas":
         for k in range(-4, 14):
             x = k * 140
@@ -255,31 +272,32 @@ def texto_central(dr, txt, cx, y, fonte, maxw):
 
 
 def banner(jogo, saida):
-    """Composição (área segura do card da TV: o app põe horário em cima e canais embaixo):
-    escudos grandes à esquerda/direita, selo do campeonato no centro, "X" logo abaixo, nomes na faixa de baixo."""
+    """Composição 16:9 na área segura do card: em cima fica o horário (0–22%), embaixo os canais (78–100%).
+    Escudos (200 px) e nomes ficam no meio, sem nada por cima."""
     t = tema(jogo.get("league"))
     img = fundo(t, jogo["id"], jogo.get("league"))
-    cy = int(H * .41)
-    colar_escudo(img, baixar_img(jogo["home"].get("logo")), int(W * .22), cy, 300)
-    colar_escudo(img, baixar_img(jogo["away"].get("logo")), int(W * .78), cy, 300)
+    cy = int(H * .44)
+    colar_escudo(img, baixar_img(jogo["home"].get("logo")), int(W * .25), cy, 200)
+    colar_escudo(img, baixar_img(jogo["away"].get("logo")), int(W * .75), cy, 200)
     dr = ImageDraw.Draw(img)
     liga = baixar_img(jogo.get("leagueLogo"))
     if liga is not None:
-        r = 62
+        r = 50
+        yl = cy - 30
         sombra = Image.new("RGBA", img.size, (0, 0, 0, 0))
-        ImageDraw.Draw(sombra).ellipse([W / 2 - r, cy - 40 - r + 8, W / 2 + r, cy - 40 + r + 8], fill=(0, 0, 0, 120))
-        img.alpha_composite(sombra.filter(ImageFilter.GaussianBlur(10)))
+        ImageDraw.Draw(sombra).ellipse([W / 2 - r, yl - r + 6, W / 2 + r, yl + r + 6], fill=(0, 0, 0, 120))
+        img.alpha_composite(sombra.filter(ImageFilter.GaussianBlur(8)))
         dr = ImageDraw.Draw(img)
-        dr.ellipse([W / 2 - r, cy - 40 - r, W / 2 + r, cy - 40 + r], fill=(255, 255, 255, 240))
-        liga.thumbnail((86, 86), Image.LANCZOS)
-        img.alpha_composite(liga, (W // 2 - liga.width // 2, cy - 40 - liga.height // 2))
+        dr.ellipse([W / 2 - r, yl - r, W / 2 + r, yl + r], fill=(255, 255, 255, 240))
+        liga.thumbnail((70, 70), Image.LANCZOS)
+        img.alpha_composite(liga, (W // 2 - liga.width // 2, yl - liga.height // 2))
         dr = ImageDraw.Draw(img)
-        y_x = cy + 46
+        y_x = yl + r + 8
     else:
-        y_x = cy - 40
-    texto_central(dr, "X", W // 2, y_x, ImageFont.truetype(FONTE, 70), 120)
-    f_nome = ImageFont.truetype(FONTE, 52)
-    texto_central(dr, jogo["home"]["name"], int(W * .22), int(H * .74), f_nome, 500)
-    texto_central(dr, jogo["away"]["name"], int(W * .78), int(H * .74), f_nome, 500)
+        y_x = cy - 36
+    texto_central(dr, "X", W // 2, y_x, ImageFont.truetype(FONTE, 56), 100)
+    f_nome = ImageFont.truetype(FONTE, 44)
+    texto_central(dr, jogo["home"]["name"], int(W * .25), int(H * .60), f_nome, 460)
+    texto_central(dr, jogo["away"]["name"], int(W * .75), int(H * .60), f_nome, 460)
     img.convert("RGB").save(saida, "PNG", optimize=True)
     return saida
