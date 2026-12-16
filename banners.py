@@ -126,8 +126,43 @@ def fundo_premier(c1, c2, escuro):
     return img
 
 
-def fundo(t, semente):
+APELIDOS = {"chanpions": "champions", "champions": "champions", "premier": "premierleague", "brasileirao": "brasileir",
+            "libertadores": "libertadores", "intercontinental": "intercontinental"}
+
+
+def _chave(t):
+    import unicodedata
+    t = unicodedata.normalize("NFKD", t or "").encode("ascii", "ignore").decode().lower()
+    return "".join(c for c in t if c.isalnum())
+
+
+def fundo_pronto(liga, desenho):
+    """Imagem pronta em fundos/ com o nome do campeonato (ex.: "Champions.jpg", "la liga.png" ou o tema):
+    recorta e ajusta para 1280x640 sem distorcer."""
+    pasta = os.path.join(AQUI, "fundos")
+    if not os.path.isdir(pasta):
+        return None
+    nome_liga = _chave(liga)
+    for arq in sorted(os.listdir(pasta)):
+        base, ext = os.path.splitext(arq)
+        if ext.lower() not in (".jpg", ".jpeg", ".png", ".webp"):
+            continue
+        k = _chave(base)
+        k = APELIDOS.get(k, k)
+        if k and (k in nome_liga or k == desenho):
+            img = Image.open(os.path.join(pasta, arq)).convert("RGB")
+            esc = max(W / img.width, H / img.height)
+            img = img.resize((math.ceil(img.width * esc), math.ceil(img.height * esc)), Image.LANCZOS)
+            x, y = (img.width - W) // 2, (img.height - H) // 2
+            return img.crop((x, y, x + W, y + H)).convert("RGBA")
+    return None
+
+
+def fundo(t, semente, liga=""):
     cima, baixo, destaque, desenho = t
+    pronto = fundo_pronto(liga, desenho)
+    if pronto is not None:
+        return escurecer_base(pronto)
     if desenho == "champions":
         return escurecer_base(fundo_champions(rgb(cima), rgb(baixo), rgb(destaque), semente))
     if desenho == "premier":
@@ -219,7 +254,7 @@ def texto_central(dr, txt, cx, y, fonte, maxw):
 
 def banner(jogo, saida):
     t = tema(jogo.get("league"))
-    img = fundo(t, jogo["id"])
+    img = fundo(t, jogo["id"], jogo.get("league"))
     colar_escudo(img, baixar_img(jogo["home"].get("logo")), int(W * .24), int(H * .42), 250)
     colar_escudo(img, baixar_img(jogo["away"].get("logo")), int(W * .76), int(H * .42), 250)
     liga = baixar_img(jogo.get("leagueLogo"))
