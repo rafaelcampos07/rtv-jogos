@@ -133,6 +133,16 @@ ESTADO = {"NS": "pre", "TBD": "pre", "1H": "in", "HT": "in", "2H": "in", "ET": "
 RELOGIO = {"HT": "Intervalo", "BT": "Intervalo", "P": "Pênaltis", "INT": "Interrompido", "SUSP": "Suspenso"}
 
 
+FEMININO = re.compile(r"\b(women|womens|feminin[oa]|femenin[oa]|femenil|frauen|damen|w)\b")
+
+
+def esporte_futebol(liga, casa, fora):
+    """"Futebol Feminino" quando o campeonato ou os dois times são femininos."""
+    if FEMININO.search(sem_acento(liga)) or (FEMININO.search(sem_acento(casa)) and FEMININO.search(sem_acento(fora))):
+        return "Futebol Feminino"
+    return "Futebol"
+
+
 def futebol(dia):
     d = baixar(f"https://v3.football.api-sports.io/fixtures?date={dia}&timezone=America/Sao_Paulo",
                {"x-apisports-key": CHAVE})
@@ -152,7 +162,7 @@ def futebol(dia):
         el = f["fixture"]["status"].get("elapsed")
         relogio = RELOGIO.get(st) or (f"{el}'" if estado == "in" and el else "")
         out.append({
-            "id": f"af{f['fixture']['id']}", "sport": "Futebol",
+            "id": f"af{f['fixture']['id']}", "sport": esporte_futebol(liga["name"], casa["name"], fora["name"]),
             "league": nome_pt or liga["name"], "leagueLogo": liga.get("logo"), "country": liga.get("country"),
             "round": liga.get("round") or "",
             "start": f["fixture"]["timestamp"] * 1000, "state": estado, "clock": relogio,
@@ -269,7 +279,7 @@ def gerar_banners(dias):
     pasta = os.path.join(os.path.dirname(SAIDA) or ".", "banners")
     os.makedirs(pasta, exist_ok=True)
     escolhidos = sorted((j for d in dias.values() for j in d["jogos"]
-                         if j["sport"] == "Futebol" and j["state"] != "post"
+                         if j["sport"] in ("Futebol", "Futebol Feminino") and j["state"] != "post"
                          and j["home"].get("logo") and j["away"].get("logo")),
                         key=lambda j: -j["importance"])[:60]  # todos com escudo (feminino/base também)
     feitos = set()
@@ -312,9 +322,9 @@ def main():
         madrugada = dia == hoje and 1 <= agora.hour < 7 and agora.minute >= 30 and velho
         bola = None if madrugada or not CHAVE else futebol(chave)
         if madrugada:
-            bola = [j for j in velho["jogos"] if j["sport"] == "Futebol"]
+            bola = [j for j in velho["jogos"] if j["sport"] in ("Futebol", "Futebol Feminino")]
         if bola is None and velho:  # API fora/cota estourada: mantém o futebol anterior
-            bola = [j for j in velho["jogos"] if j["sport"] == "Futebol"]
+            bola = [j for j in velho["jogos"] if j["sport"] in ("Futebol", "Futebol Feminino")]
         cores = cores_futebol(dia.strftime("%Y%m%d"))
         for j in bola or []:
             for lado in ("home", "away"):
