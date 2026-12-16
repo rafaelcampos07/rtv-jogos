@@ -293,6 +293,8 @@ def main():
     # A nota é recalculada sempre (também no dia reaproveitado), para valer a regra atual
     for d in dias.values():
         for j in d["jogos"]:
+            if j["id"].startswith("espn") and j.get("broadcasters"):  # arquivo antigo: emissoras dos EUA
+                j["usBroadcasters"], j["broadcasters"] = j["broadcasters"], []
             j["importance"] = importancia(j.get("leagueWeight", 20), j["home"]["name"], j["away"]["name"], j.get("round", ""))
         d["jogos"].sort(key=lambda j: (-j["importance"], j["start"]))
 
