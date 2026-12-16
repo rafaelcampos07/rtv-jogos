@@ -18,11 +18,11 @@ FONTE2 = os.path.join(AQUI, "fontes", "Roboto-Bold.ttf")
 
 # tema: (cor de cima, cor de baixo, cor de destaque, desenho)
 TEMAS = [
-    (("champions league", "uefa champions"), ("#0a1a4a", "#020617", "#7dd3fc", "estrelas")),
+    (("champions league", "uefa champions"), ("#7a2cf0", "#0b1a7a", "#5ff3ff", "champions")),
     (("intercontinental", "club world cup", "mundial de clubes"), ("#1c1405", "#000000", "#f5c542", "raios")),
     (("libertadores",), ("#14110a", "#000000", "#e5b443", "raios")),
     (("sul-americana", "sudamericana"), ("#0b2545", "#020617", "#f59e0b", "raios")),
-    (("premier league",), ("#3d195b", "#12051f", "#00ff85", "faixas")),
+    (("premier league",), ("#8b3dff", "#08e8ff", "#3b0f6e", "premier")),
     (("copa da liga inglesa", "league cup", "carabao"), ("#0f3d2e", "#03140e", "#34d399", "faixas")),
     (("fa cup",), ("#0b2a5b", "#020617", "#e11d48", "faixas")),
     (("brasileir",), ("#0b5d2a", "#02180b", "#facc15", "losango")),
@@ -62,8 +62,76 @@ def baixar_img(url):
         return None
 
 
+def degrade_horizontal(c1, c2, diagonal=False):
+    """Degradê da esquerda (c1) para a direita (c2); diagonal inclina um pouco."""
+    linha = Image.new("RGB", (W * 2, 1))
+    for x in range(W * 2):
+        f = min(1, x / (W * 1.4))
+        linha.putpixel((x, 0), tuple(int(c1[i] * (1 - f) + c2[i] * f) for i in range(3)))
+    img = linha.resize((W * 2, H))
+    if diagonal:
+        img = img.rotate(-12, resample=Image.BICUBIC, expand=False)
+    return img.crop((0, 0, W, H)).convert("RGBA") if not diagonal else img.crop((W // 4, 0, W // 4 + W, H)).convert("RGBA")
+
+
+def estrela(cx, cy, r, ang=0.0, miolo=.42):
+    return [(cx + r * (1 if k % 2 == 0 else miolo) * math.cos(ang + k * math.pi / 5 - math.pi / 2),
+             cy + r * (1 if k % 2 == 0 else miolo) * math.sin(ang + k * math.pi / 5 - math.pi / 2)) for k in range(10)]
+
+
+def fundo_champions(c1, c2, ac, semente):
+    img = degrade_horizontal(c1, c2)
+    linhas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    dl = ImageDraw.Draw(linhas)
+    cx, cy, R = W * .88, H * .56, H * .60
+    dl.ellipse([cx - R, cy - R, cx + R, cy + R], outline=ac + (255,), width=5)
+    # "bola de estrelas": estrelas em contorno dentro do círculo
+    for k, (dx, dy, r, a) in enumerate([(0, 0, .55, .3), (-.62, -.42, .38, .9), (.55, -.6, .32, .1),
+                                        (-.55, .55, .34, .5), (.6, .45, .3, 1.2)]):
+        pts = estrela(cx + dx * R, cy + dy * R, r * R, a)
+        dl.line(pts + [pts[0]], fill=ac + (255,), width=4, joint="curve")
+    # recorta no círculo
+    mascara = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(mascara).ellipse([cx - R - 4, cy - R - 4, cx + R + 4, cy + R + 4], fill=255)
+    linhas.putalpha(Image.composite(linhas.getchannel("A"), Image.new("L", (W, H), 0), mascara))
+    brilho = linhas.filter(ImageFilter.GaussianBlur(9))
+    img.alpha_composite(brilho); img.alpha_composite(brilho); img.alpha_composite(linhas)
+    # pontos de luz (cruz com brilho)
+    rnd = random.Random(semente)
+    luz = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    dz = ImageDraw.Draw(luz)
+    for _ in range(6):
+        ang = rnd.uniform(0, 2 * math.pi)
+        x, y = cx + R * math.cos(ang) * rnd.uniform(.3, 1), cy + R * math.sin(ang) * rnd.uniform(.3, 1)
+        L = rnd.randrange(28, 70)
+        dz.line([(x - L, y), (x + L, y)], fill=(255, 255, 255, 220), width=2)
+        dz.line([(x, y - L), (x, y + L)], fill=(255, 255, 255, 220), width=2)
+        dz.ellipse([x - 5, y - 5, x + 5, y + 5], fill=(255, 255, 255, 255))
+    img.alpha_composite(luz.filter(ImageFilter.GaussianBlur(3)))
+    img.alpha_composite(luz)
+    return img
+
+
+def fundo_premier(c1, c2, escuro):
+    img = degrade_horizontal(c1, c2)
+    faixas = Image.new("RGBA", (W * 2, H * 2), (0, 0, 0, 0))
+    df = ImageDraw.Draw(faixas)
+    # faixas escuras em degraus, levemente curvas (como na arte da Premier League)
+    for y0, x0 in ((-60, 520), (500, 300), (1060, 940)):
+        pts = [(0, y0), (x0, y0 - 30), (x0 - 90, y0 + 210), (W * 2, y0 + 150), (W * 2, y0 + 360),
+               (x0 + 980, y0 + 330), (x0 + 1080, y0 + 520), (0, y0 + 600)]
+        df.polygon(pts, fill=escuro + (170,))
+    faixas = faixas.resize((W, H), Image.LANCZOS)
+    img.alpha_composite(faixas)
+    return img
+
+
 def fundo(t, semente):
     cima, baixo, destaque, desenho = t
+    if desenho == "champions":
+        return escurecer_base(fundo_champions(rgb(cima), rgb(baixo), rgb(destaque), semente))
+    if desenho == "premier":
+        return escurecer_base(fundo_premier(rgb(cima), rgb(baixo), rgb(destaque)))
     c1, c2, ac = rgb(cima), rgb(baixo), rgb(destaque)
     img = Image.new("RGB", (W, H))
     px = img.load()
@@ -114,13 +182,16 @@ def fundo(t, semente):
             dr.rectangle([k * W / 12, 0, (k + 1) * W / 12, H], fill=(255, 255, 255, 10))
         dr.ellipse([W / 2 - 130, H / 2 - 130, W / 2 + 130, H / 2 + 130], outline=(255, 255, 255, 50), width=4)
         dr.line([(W / 2, 0), (W / 2, H)], fill=(255, 255, 255, 50), width=4)
-    img = Image.alpha_composite(img.convert("RGBA"), camada)
-    # escurece embaixo para os nomes
+    return escurecer_base(Image.alpha_composite(img.convert("RGBA"), camada))
+
+
+def escurecer_base(img):
+    """Escurece embaixo para os nomes dos times ficarem legíveis."""
     sombra = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     ds = ImageDraw.Draw(sombra)
     for y in range(H // 2, H):
         ds.line([(0, y), (W, y)], fill=(0, 0, 0, int(170 * (y - H / 2) / (H / 2))))
-    return Image.alpha_composite(img, sombra)
+    return Image.alpha_composite(img.convert("RGBA"), sombra)
 
 
 def colar_escudo(base, logo, cx, cy, tam):
