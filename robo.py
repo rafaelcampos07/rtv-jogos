@@ -298,7 +298,7 @@ def gerar_banners(dias):
                         key=lambda j: -j["importance"])[:250]  # todos os que ainda vão acontecer
     feitos = set()
     for j in escolhidos:
-        nome = f"{j['id']}-v12.jpg"  # v12: logos maiores (recortados das artes do Rafael quando há)
+        nome = f"{j['id']}-v13.jpg"  # v13: só fundo + logo; escudos e nomes sempre pelo app
         caminho = os.path.join(pasta, nome)
         if not os.path.exists(caminho):
             try:

@@ -488,7 +488,7 @@ def _logo_branco(logo, altura):
 
 
 def banner(jogo, saida):
-    """Modelo nas cores dos times, escudos com brilho, nomes e logo da competição em branco."""
+    """Só o fundo: modelo nas cores dos times + logo da competição em branco (escudos e nomes pelo app)."""
     import numpy as np
     a, v, s, lado, cor = _modelo()
     esporte = jogo.get("sport") or ""
@@ -509,14 +509,7 @@ def banner(jogo, saida):
     pintado = p_casa * (1 - lado3) + p_fora * lado3
     out = a * (1 - cor3) + pintado * cor3
     img = Image.fromarray((np.clip(out, 0, 1) * 255).astype("uint8"), "RGB").convert("RGBA")
-    # Escudos com brilho e nomes (fonte grossa com sombra), o visual que o Rafael aprovou
-    cy = int(H * .50)
-    colar_escudo(img, l_casa, int(W * .22), cy, 210)
-    colar_escudo(img, l_fora, int(W * .78), cy, 210)
-    dr = ImageDraw.Draw(img)
-    f_nome = ImageFont.truetype(FONTE, 44)
-    texto_central(dr, jogo["home"]["name"], int(W * .22), int(H * .66), f_nome, 420)
-    texto_central(dr, jogo["away"]["name"], int(W * .78), int(H * .66), f_nome, 420)
+    # Escudos e nomes quem desenha é o app (um jeito só para todos os cards: mesma fonte e tamanho)
     # Logo da competição em branco: o recortado das artes do Rafael (logos_comp/) quando existe; senão o da API
     k = chave_arte(jogo.get("league"), esporte, jogo.get("country") or "")
     proprio = os.path.join(AQUI, "logos_comp", k + ".png")
