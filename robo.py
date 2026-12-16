@@ -221,6 +221,37 @@ def cores_futebol(dia):
     return cores
 
 
+# ---------------------------------------------------------------- MMA (api-sports)
+# Plano grátis: só de ontem até amanhã, cota própria de 100/dia. Serve para a noite do evento
+# (card do dia, quem venceu, ao vivo); os eventos futuros continuam vindo do site do UFC nos apps.
+
+def lutas(dia):
+    d = baixar(f"https://v1.mma.api-sports.io/fights?date={dia}&timezone=America/Sao_Paulo",
+               {"x-apisports-key": CHAVE})
+    if not d or d.get("errors"):
+        print(f"  MMA {dia}: {d and d.get('errors')}", file=sys.stderr)
+        return None
+    out = []
+    for f in d.get("response", []):
+        try:
+            lados = f.get("fighters") or {}
+            a, b = lados.get("first") or {}, lados.get("second") or {}
+            st = (f.get("status") or {})
+            curto = st.get("short") or ""
+            estado = "post" if curto in ("FT", "FIN", "Finished") or "finish" in (st.get("long") or "").lower() else                 "pre" if curto in ("NS", "") else "in"
+            ts = f.get("timestamp")
+            out.append({
+                "id": f"mma{f.get('id')}", "event": f.get("slug") or "", "category": f.get("category") or "",
+                "main": bool(f.get("is_main")), "start": int(ts) * 1000 if ts else None, "state": estado,
+                "status": st.get("long") or "",
+                "a": {"name": a.get("name"), "photo": a.get("logo"), "winner": a.get("winner")},
+                "b": {"name": b.get("name"), "photo": b.get("logo"), "winner": b.get("winner")},
+            })
+        except Exception as e:  # noqa: BLE001 — formato inesperado não derruba o robô
+            print(f"  MMA luta ignorada: {e}", file=sys.stderr)
+    return out
+
+
 # ---------------------------------------------------------------- principal
 
 def main():
@@ -252,7 +283,10 @@ def main():
         jogos += bola or []
         for args in ESPN_OUTROS:
             jogos += espn_jogos(*args, dia.strftime("%Y%m%d"))
-        dias[chave] = {"atualizado": int(time.time() * 1000), "jogos": jogos}
+        mma = lutas(chave) if CHAVE else None
+        if mma is None and velho:
+            mma = velho.get("lutas", [])
+        dias[chave] = {"atualizado": int(time.time() * 1000), "jogos": jogos, "lutas": mma or []}
 
     # A nota é recalculada sempre (também no dia reaproveitado), para valer a regra atual
     for d in dias.values():
