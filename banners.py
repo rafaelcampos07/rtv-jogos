@@ -483,6 +483,8 @@ def _logo_branco(logo, altura):
     if len(ys) == 0:
         return None
     forma = forma[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    if (forma > 30).mean() > 0.85:
+        return None  # retângulo quase cheio (logo em quadro): ficaria uma placa branca
     branco = Image.new("RGBA", (forma.shape[1], forma.shape[0]), (255, 255, 255, 0))
     branco.putalpha(Image.fromarray(forma, "L"))
     esc = altura / branco.height
@@ -495,6 +497,7 @@ def banner(jogo, saida):
     """Modelo nas cores dos times, escudos com brilho, nomes e logo da competição em branco."""
     import numpy as np
     a, v, s, lado, cor = _modelo()
+    esporte = jogo.get("sport") or ""
     l_casa = baixar_img(jogo["home"].get("logo"))
     l_fora = baixar_img(jogo["away"].get("logo"))
     # Cor do time: tabela dos clubes conhecidos > cor oficial da ESPN > cor tirada do escudo
@@ -520,11 +523,22 @@ def banner(jogo, saida):
     f_nome = ImageFont.truetype(FONTE, 44)
     texto_central(dr, jogo["home"]["name"], int(W * .22), int(H * .66), f_nome, 420)
     texto_central(dr, jogo["away"]["name"], int(W * .78), int(H * .66), f_nome, 420)
-    liga = baixar_img(jogo.get("leagueLogo"))
-    if liga is not None:
-        lb = _logo_branco(liga, 86)
-        if lb is not None:
-            img.alpha_composite(lb, (W - 56 - lb.width, 44))
+    # Logo da competição em branco: o recortado das artes do Rafael (logos_comp/) quando existe; senão o da API
+    k = chave_arte(jogo.get("league"), esporte, jogo.get("country") or "")
+    proprio = os.path.join(AQUI, "logos_comp", k + ".png")
+    lb = None
+    if k != "padrao" and os.path.exists(proprio):
+        lb = Image.open(proprio).convert("RGBA")
+        esc = 124 / lb.height
+        if lb.width * esc > 200:
+            esc = 200 / lb.width
+        lb = lb.resize((max(1, round(lb.width * esc)), max(1, round(lb.height * esc))), Image.LANCZOS)
+    else:
+        liga = baixar_img(jogo.get("leagueLogo"))
+        if liga is not None:
+            lb = _logo_branco(liga, 116)
+    if lb is not None:
+        img.alpha_composite(lb, (W - 52 - lb.width, 40))
     img.convert("RGB").save(saida, "JPEG", quality=90, optimize=True, progressive=True)
     return saida
 
