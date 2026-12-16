@@ -33,6 +33,12 @@ jobs:
           SITE: site
         run: python tmdb_dados.py
 
+      - name: Categorias próprias do TMDB (listas.json)
+        env:
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
+          SITE: site
+        run: python tmdb_listas.py
+
       - name: Publicar no GitHub Pages
         run: |
           cd site
