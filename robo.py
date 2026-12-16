@@ -279,12 +279,17 @@ def gerar_banners(dias):
     pasta = os.path.join(os.path.dirname(SAIDA) or ".", "banners")
     os.makedirs(pasta, exist_ok=True)
     escolhidos = sorted((j for d in dias.values() for j in d["jogos"]
-                         if j["sport"] in ("Futebol", "Futebol Feminino") and j["state"] != "post"
-                         and j["home"].get("logo") and j["away"].get("logo")),
-                        key=lambda j: -j["importance"])[:60]  # todos com escudo (feminino/base também)
+                         if j["state"] != "post" and (
+                             # futebol, NBA/NBB, NFL e NHL com os dois escudos; vôlei vem sem escudo (só nomes)
+                             (j["sport"] in ("Futebol", "Futebol Feminino", "Basquete", "Hóquei", "Futebol Americano")
+                              and j["home"].get("logo") and j["away"].get("logo"))
+                             or j["sport"].startswith("Vôlei"))
+                         and (j["sport"].startswith("Futebol") and j["sport"] != "Futebol Americano"
+                              or banners.arte_da_liga(j.get("league"), j["sport"], j.get("country") or "") is not None)),
+                        key=lambda j: -j["importance"])[:90]
     feitos = set()
     for j in escolhidos:
-        nome = f"{j['id']}-v5.png"  # v5: muda quando o visual muda (refaz os banners)
+        nome = f"{j['id']}-v6.png"  # v6: artes novas com logo da competição (refaz os banners)
         caminho = os.path.join(pasta, nome)
         if not os.path.exists(caminho):
             try:

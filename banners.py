@@ -1,5 +1,5 @@
 """
-Banners dos jogos importantes: fundo temático do campeonato + escudos + logo do campeonato.
+Banners dos jogos (futebol, NBA/NBB, NFL, NHL e vôlei): fundo temático do campeonato + escudos + logo do campeonato.
 Gerados pelo robô e publicados no GitHub Pages ao lado do jogos.json (banners/<id>.png).
 Desenho 100% por código (degradês e formas), sem arte de terceiros além dos escudos/logos da API.
 """
@@ -141,6 +141,26 @@ def fundo_premier(c1, c2, escuro):
 APELIDOS = {"chanpions": "champions", "champions": "champions", "premier": "premierleague", "brasileirao": "brasileir",
             "libertadores": "libertadores", "intercontinental": "intercontinental"}
 
+# Arte pronta do Rafael em fundos/<nome> -> nomes de campeonato (sem acento/espaço) que usam essa arte.
+# Essas artes já trazem o logo e o tema da competição: o robô não cola o logo do campeonato por cima.
+ARTES = {
+    "championsleague": ["champions"],
+    "premierleague": ["premierleague"],
+    "copadaligainglesa": ["copadaligainglesa", "leaguecup", "carabao", "eflcup"],
+    "brasileirao": ["brasileir", "seriea_br"],
+    "copadelrey": ["copadelrey", "copadorei"],
+    "copadobrasil": ["copadobrasil"],
+    "laliga": ["laliga"],
+    "nba": ["nba"],
+    "nbb": ["nbb", "novobasquetebrasil"],
+    "nfl": ["nfl"],
+    "nhl": ["nhl"],
+    "volei": ["volei", "volleyball", "superliga"],
+}
+# Artes de liga nacional só valem para o país certo ("Premier League" também é o nome da liga de Essuatíni, Quênia...)
+ARTE_PAIS = {"premierleague": "england", "copadaligainglesa": "england", "brasileirao": "brazil",
+             "copadobrasil": "brazil", "laliga": "spain", "copadelrey": "spain"}
+
 
 def _chave(t):
     import unicodedata
@@ -148,25 +168,41 @@ def _chave(t):
     return "".join(c for c in t if c.isalnum())
 
 
-def fundo_pronto(liga, desenho):
-    """Imagem pronta em fundos/ com o nome do campeonato (ex.: "Champions.jpg", "la liga.png" ou o tema):
-    recorta e ajusta para 1280x640 sem distorcer."""
+def _abrir_ajustado(caminho):
+    img = Image.open(caminho).convert("RGB")
+    esc = max(W / img.width, H / img.height)
+    img = img.resize((math.ceil(img.width * esc), math.ceil(img.height * esc)), Image.LANCZOS)
+    x, y = (img.width - W) // 2, (img.height - H) // 2
+    return img.crop((x, y, x + W, y + H)).convert("RGBA")
+
+
+def arte_da_liga(liga, esporte="", pais=""):
+    """Caminho da arte pronta da competição (ou None). Vôlei usa a arte do vôlei em qualquer campeonato."""
     pasta = os.path.join(AQUI, "fundos")
     if not os.path.isdir(pasta):
         return None
-    nome_liga = _chave(liga)
+    nome = _chave(liga)
+    esp = _chave(esporte)
     for arq in sorted(os.listdir(pasta)):
         base, ext = os.path.splitext(arq)
         if ext.lower() not in (".jpg", ".jpeg", ".png", ".webp"):
             continue
         k = _chave(base)
-        k = APELIDOS.get(k, k)
-        if k and k != "padrao" and (k in nome_liga or k == desenho):
-            img = Image.open(os.path.join(pasta, arq)).convert("RGB")
-            esc = max(W / img.width, H / img.height)
-            img = img.resize((math.ceil(img.width * esc), math.ceil(img.height * esc)), Image.LANCZOS)
-            x, y = (img.width - W) // 2, (img.height - H) // 2
-            return img.crop((x, y, x + W, y + H)).convert("RGBA")
+        chaves = ARTES.get(k, ARTES.get(APELIDOS.get(k, ""), [k]))
+        if k == "padrao":
+            continue
+        if pais and ARTE_PAIS.get(k) and _chave(pais) != ARTE_PAIS[k]:
+            continue
+        if any(c and c in nome for c in chaves) or (k == "volei" and esp.startswith("volei")):
+            return os.path.join(pasta, arq)
+    return None
+
+
+def fundo_pronto(liga, desenho, esporte="", pais=""):
+    """Arte pronta da competição, ajustada para 1280x720 sem distorcer; sem arte própria, o padrão."""
+    arte = arte_da_liga(liga, esporte, pais)
+    if arte:
+        return _abrir_ajustado(arte)
     return fundo_padrao()
 
 
@@ -175,17 +211,13 @@ def fundo_padrao():
     for ext in ("png", "jpg", "jpeg", "webp"):
         caminho = os.path.join(AQUI, "fundos", f"padrao.{ext}")
         if os.path.exists(caminho):
-            img = Image.open(caminho).convert("RGB")
-            esc = max(W / img.width, H / img.height)
-            img = img.resize((math.ceil(img.width * esc), math.ceil(img.height * esc)), Image.LANCZOS)
-            x, y = (img.width - W) // 2, (img.height - H) // 2
-            return img.crop((x, y, x + W, y + H)).convert("RGBA")
+            return _abrir_ajustado(caminho)
     return None
 
 
-def fundo(t, semente, liga=""):
+def fundo(t, semente, liga="", esporte="", pais=""):
     cima, baixo, destaque, desenho = t
-    pronto = fundo_pronto(liga, desenho)
+    pronto = fundo_pronto(liga, desenho, esporte, pais)
     if pronto is not None:
         return pronto
     if desenho == "champions":
@@ -289,13 +321,15 @@ def banner(jogo, saida):
     nomes embaixo e o logo do campeonato no canto superior direito (a arte da Premier já tem o leão).
     Área segura do card: horário em cima à esquerda, canais embaixo."""
     t = tema(jogo.get("league"))
-    img = fundo(t, jogo["id"], jogo.get("league"))
+    esporte = jogo.get("sport") or ""
+    pais = jogo.get("country") or ""
+    img = fundo(t, jogo["id"], jogo.get("league"), esporte, pais)
     cy = int(H * .50)
     colar_escudo(img, baixar_img(jogo["home"].get("logo")), int(W * .22), cy, 210)
     colar_escudo(img, baixar_img(jogo["away"].get("logo")), int(W * .78), cy, 210)
     dr = ImageDraw.Draw(img)
-    liga_nome = (jogo.get("league") or "").lower()
-    if "premier league" not in liga_nome:  # a arte da Premier já tem o logo
+    # Artes da competição já trazem o logo e o tema: logo do campeonato só na arte genérica (padrão)
+    if arte_da_liga(jogo.get("league"), esporte, pais) is None:
         liga = baixar_img(jogo.get("leagueLogo"))
         if liga is not None:
             r = 56
