@@ -232,8 +232,9 @@ def escurecer_base(img):
 def colar_escudo(base, logo, cx, cy, tam):
     if logo is None:
         return
-    logo = logo.copy()
-    logo.thumbnail((tam, tam), Image.LANCZOS)
+    # Escudos da API vêm com ~150 px: amplia até o tamanho do banner (thumbnail só reduz)
+    esc = tam / max(logo.width, logo.height)
+    logo = logo.resize((max(1, round(logo.width * esc)), max(1, round(logo.height * esc))), Image.LANCZOS)
     # brilho atrás do escudo
     glow = Image.new("RGBA", base.size, (0, 0, 0, 0))
     ImageDraw.Draw(glow).ellipse([cx - tam * .62, cy - tam * .62, cx + tam * .62, cy + tam * .62], fill=(255, 255, 255, 60))
@@ -248,29 +249,37 @@ def texto_central(dr, txt, cx, y, fonte, maxw):
     while dr.textlength(txt, font=fonte) > maxw and len(txt) > 4:
         txt = txt[:-2] + "…" if not txt.endswith("…") else txt[:-2] + "…"
     w = dr.textlength(txt, font=fonte)
-    dr.text((cx - w / 2 + 2, y + 3), txt, font=fonte, fill=(0, 0, 0, 160))
+    for dx, dy in ((2, 3), (0, 3), (3, 0), (-2, 2)):
+        dr.text((cx - w / 2 + dx, y + dy), txt, font=fonte, fill=(0, 0, 0, 170))
     dr.text((cx - w / 2, y), txt, font=fonte, fill=(255, 255, 255, 255))
 
 
 def banner(jogo, saida):
+    """Composição (área segura do card da TV: o app põe horário em cima e canais embaixo):
+    escudos grandes à esquerda/direita, selo do campeonato no centro, "X" logo abaixo, nomes na faixa de baixo."""
     t = tema(jogo.get("league"))
     img = fundo(t, jogo["id"], jogo.get("league"))
-    colar_escudo(img, baixar_img(jogo["home"].get("logo")), int(W * .24), int(H * .42), 250)
-    colar_escudo(img, baixar_img(jogo["away"].get("logo")), int(W * .76), int(H * .42), 250)
+    cy = int(H * .41)
+    colar_escudo(img, baixar_img(jogo["home"].get("logo")), int(W * .22), cy, 300)
+    colar_escudo(img, baixar_img(jogo["away"].get("logo")), int(W * .78), cy, 300)
+    dr = ImageDraw.Draw(img)
     liga = baixar_img(jogo.get("leagueLogo"))
-    dr = ImageDraw.Draw(img)
     if liga is not None:
-        r = 74
-        dr.ellipse([W / 2 - r, H * .40 - r, W / 2 + r, H * .40 + r], fill=(255, 255, 255, 235))
-        liga.thumbnail((104, 104), Image.LANCZOS)
-        img.alpha_composite(liga, (W // 2 - liga.width // 2, int(H * .40) - liga.height // 2))
-    dr = ImageDraw.Draw(img)
-    f_nome = ImageFont.truetype(FONTE, 46)
-    f_liga = ImageFont.truetype(FONTE2, 30)
-    texto_central(dr, jogo["home"]["name"], int(W * .24), int(H * .74), f_nome, 470)
-    texto_central(dr, jogo["away"]["name"], int(W * .76), int(H * .74), f_nome, 470)
-    texto_central(dr, (jogo.get("league") or "").upper(), W // 2, int(H * .07), f_liga, 900)
-    vs = ImageFont.truetype(FONTE, 64)
-    texto_central(dr, "X", W // 2, int(H * .62), vs, 100)
+        r = 62
+        sombra = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        ImageDraw.Draw(sombra).ellipse([W / 2 - r, cy - 40 - r + 8, W / 2 + r, cy - 40 + r + 8], fill=(0, 0, 0, 120))
+        img.alpha_composite(sombra.filter(ImageFilter.GaussianBlur(10)))
+        dr = ImageDraw.Draw(img)
+        dr.ellipse([W / 2 - r, cy - 40 - r, W / 2 + r, cy - 40 + r], fill=(255, 255, 255, 240))
+        liga.thumbnail((86, 86), Image.LANCZOS)
+        img.alpha_composite(liga, (W // 2 - liga.width // 2, cy - 40 - liga.height // 2))
+        dr = ImageDraw.Draw(img)
+        y_x = cy + 46
+    else:
+        y_x = cy - 40
+    texto_central(dr, "X", W // 2, y_x, ImageFont.truetype(FONTE, 70), 120)
+    f_nome = ImageFont.truetype(FONTE, 52)
+    texto_central(dr, jogo["home"]["name"], int(W * .22), int(H * .74), f_nome, 500)
+    texto_central(dr, jogo["away"]["name"], int(W * .78), int(H * .74), f_nome, 500)
     img.convert("RGB").save(saida, "PNG", optimize=True)
     return saida
