@@ -316,7 +316,89 @@ def texto_central(dr, txt, cx, y, fonte, maxw):
     dr.text((cx - w / 2, y), txt, font=fonte, fill=(255, 255, 255, 255))
 
 
+# ---------------- Estilo C (minimalista): cor chapada da competição ----------------
+# Pedido do Rafael: menos "cara de IA" (sem raios, brilhos, degradês). Cor da identidade de cada competição,
+# um único círculo em contorno ao fundo, escudos em círculos brancos, nomes em maiúsculas, logo discreto no canto.
+CORES = {
+    "championsleague": "#0b1a4f", "premierleague": "#37003c", "copadaligainglesa": "#00553c",
+    "brasileirao": "#0a5c2e", "copadelrey": "#7a0a1a", "copadobrasil": "#0b3471", "laliga": "#b3121d",
+    "nba": "#1d3b7a", "nbb": "#b4520f", "nfl": "#013369", "nhl": "#1a1d23", "volei": "#0b4f9c",
+    "padrao": "#1f5e3b",
+}
+
+
+def chave_arte(liga, esporte="", pais=""):
+    arte = arte_da_liga(liga, esporte, pais)
+    if arte:
+        k = _chave(os.path.splitext(os.path.basename(arte))[0])
+        return {"champions": "championsleague"}.get(k, k)
+    return "padrao"
+
+
+def cor_de(k):
+    return rgb(CORES.get(k, CORES["padrao"]))
+
+
+def fundo_c(k):
+    """Fundo minimalista da competição (sem times): cor chapada + um círculo em contorno."""
+    c = cor_de(k)
+    img = Image.new("RGBA", (W, H), c + (255,))
+    dr = ImageDraw.Draw(img)
+    linha = tuple(min(255, int(x * 1.35) + 18) for x in c)
+    dr.ellipse([W // 2 - 310, H // 2 - 350, W // 2 + 310, H // 2 + 270], outline=linha + (255,), width=3)
+    return img
+
+
+def circulo_time(img, cx, cy, logo, nome):
+    dr = ImageDraw.Draw(img)
+    r = 150
+    dr.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(255, 255, 255, 255))
+    if logo is not None:
+        esc = 196 / max(logo.width, logo.height)
+        logo = logo.resize((max(1, round(logo.width * esc)), max(1, round(logo.height * esc))), Image.LANCZOS)
+        img.alpha_composite(logo, (cx - logo.width // 2, cy - logo.height // 2))
+    else:
+        ini = "".join(ch for ch in (nome or "") if ch.isalpha())[:3].upper() or "?"
+        f = ImageFont.truetype(FONTE, 84)
+        w = dr.textlength(ini, font=f)
+        dr.text((cx - w / 2, cy - 52), ini, font=f, fill=(24, 24, 28, 255))
+
+
 def banner(jogo, saida):
+    esporte = jogo.get("sport") or ""
+    pais = jogo.get("country") or ""
+    k = chave_arte(jogo.get("league"), esporte, pais)
+    img = fundo_c(k)
+    cy = 270
+    for frac, t in ((.30, jogo["home"]), (.70, jogo["away"])):
+        circulo_time(img, int(W * frac), cy, baixar_img(t.get("logo")), t.get("name"))
+    dr = ImageDraw.Draw(img)
+    for frac, t in ((.30, jogo["home"]), (.70, jogo["away"])):
+        txt = (t.get("name") or "").upper()
+        # Nome longo: diminui a letra (até 34) antes de cortar
+        tam = 44
+        f_nome = ImageFont.truetype(FONTE, tam)
+        while dr.textlength(txt, font=f_nome) > 470 and tam > 34:
+            tam -= 2
+            f_nome = ImageFont.truetype(FONTE, tam)
+        while dr.textlength(txt, font=f_nome) > 470 and len(txt) > 4:
+            txt = txt[:-2] + "…"
+        w = dr.textlength(txt, font=f_nome)
+        dr.text((int(W * frac) - w / 2, 452 + (44 - tam) // 2), txt, font=f_nome, fill=(255, 255, 255, 255))
+    # Logo da competição, discreto, no canto de cima à direita (o app escreve o horário à esquerda)
+    liga = baixar_img(jogo.get("leagueLogo"))
+    if liga is not None:
+        r = 46
+        cx_l, cy_l = W - 48 - r, 44 + r
+        dr.ellipse([cx_l - r, cy_l - r, cx_l + r, cy_l + r], fill=(255, 255, 255, 255))
+        esc = 64 / max(liga.width, liga.height)
+        liga = liga.resize((max(1, round(liga.width * esc)), max(1, round(liga.height * esc))), Image.LANCZOS)
+        img.alpha_composite(liga, (cx_l - liga.width // 2, cy_l - liga.height // 2))
+    img.convert("RGB").save(saida, "JPEG", quality=88, optimize=True, progressive=True)
+    return saida
+
+
+def _banner_antigo(jogo, saida):
     """Estilo das artes do Rafael: o fundo já traz o "X" brilhante no centro; escudos um de cada lado,
     nomes embaixo e o logo do campeonato no canto superior direito (a arte da Premier já tem o leão).
     Área segura do card: horário em cima à esquerda, canais embaixo."""

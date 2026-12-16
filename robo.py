@@ -282,15 +282,10 @@ def gerar_banners(dias):
     try:
         artes = os.path.join(os.path.dirname(SAIDA) or ".", "artes")
         os.makedirs(artes, exist_ok=True)
-        fundos = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fundos")
-        for arq in os.listdir(fundos):
-            base, ext = os.path.splitext(arq)
-            if ext.lower() not in (".jpg", ".jpeg", ".png", ".webp"):
-                continue
-            destino = os.path.join(artes, banners._chave(base) + ".jpg")
-            if not os.path.exists(destino) or os.path.getmtime(destino) < os.path.getmtime(os.path.join(fundos, arq)):
-                im = banners._abrir_ajustado(os.path.join(fundos, arq)).convert("RGB")
-                im.resize((960, 540)).save(destino, "JPEG", quality=85, optimize=True, progressive=True)
+        # Fundo minimalista de cada competição (sem times) para o app montar o card na hora
+        for k in banners.CORES:
+            destino = os.path.join(artes, k + ".jpg")
+            banners.fundo_c(k).convert("RGB").resize((960, 540)).save(destino, "JPEG", quality=88, optimize=True)
     except Exception as e:  # noqa: BLE001
         print(f"  artes: {e}", file=sys.stderr)
     escolhidos = sorted((j for d in dias.values() for j in d["jogos"]
@@ -301,7 +296,7 @@ def gerar_banners(dias):
                         key=lambda j: -j["importance"])[:250]  # todos os que ainda vão acontecer
     feitos = set()
     for j in escolhidos:
-        nome = f"{j['id']}-v6.jpg"  # v6: artes novas com logo da competição; JPG (~10x menor que PNG)
+        nome = f"{j['id']}-v7.jpg"  # v7: estilo minimalista (cor chapada da competição)
         caminho = os.path.join(pasta, nome)
         if not os.path.exists(caminho):
             try:
