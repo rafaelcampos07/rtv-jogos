@@ -53,9 +53,16 @@ def logo(tipo, tid):
     d = get(f"/{tipo}/{tid}/images", include_image_language="pt,en,null")
     if d is None:
         return None  # erro: tenta de novo na próxima
-    logos = d.get("logos") or []
-    for lang in ("pt", "en", None):
-        cand = [l for l in logos if l.get("iso_639_1") == lang and l.get("file_path", "").endswith(".png")]
+    logos = [l for l in (d.get("logos") or []) if l.get("file_path", "").endswith(".png")]
+    # Português do Brasil primeiro; "pt" sem país pode ser de Portugal ("A Guerra dos Tronos"), então vem depois do inglês
+    filtros = (
+        lambda l: l.get("iso_639_1") == "pt" and l.get("iso_3166_1") == "BR",
+        lambda l: l.get("iso_639_1") == "en",
+        lambda l: l.get("iso_639_1") is None,
+        lambda l: l.get("iso_639_1") == "pt" and l.get("iso_3166_1") != "PT",
+    )
+    for f in filtros:
+        cand = [l for l in logos if f(l)]
         if cand:
             cand.sort(key=lambda l: (l.get("vote_average", 0), l.get("width", 0)), reverse=True)
             return cand[0]["file_path"]
@@ -66,7 +73,7 @@ def main():
     if not KEY:
         sys.exit("TMDB_KEY ausente")
     os.makedirs(SAIDA, exist_ok=True)
-    arq = os.path.join(SAIDA, "estado.json")
+    arq = os.path.join(SAIDA, "estado2.json")  # 2: regra pt-BR > en
     estado = json.load(open(arq)) if os.path.exists(arq) else {"m": {}, "t": {}}
     agora = int(time.time())
     for tipo, k in (("movie", "m"), ("tv", "t")):
