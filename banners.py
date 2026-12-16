@@ -396,6 +396,38 @@ def _modelo():
     return _MODELO
 
 
+# Cor principal dos clubes mais vistos (o escudo engana: coroa dourada do Real Madrid, detalhes, fundos).
+# Chave = nome sem acento/espaço contido no nome do time.
+CORES_CLUBES = {
+    "flamengo": "#c4161c", "corinthians": "#111111", "palmeiras": "#006437", "saopaulo": "#d7191c",
+    "santos": "#f2f2f2", "vasco": "#111111", "fluminense": "#870a28", "botafogo": "#111111",
+    "gremio": "#0d80bf", "internacional": "#e4002b", "cruzeiro": "#0033a0", "atleticomineiro": "#111111",
+    "atleticomg": "#111111", "bahia": "#005ca9", "fortaleza": "#0e4c97", "ceara": "#111111", "sport": "#d71920",
+    "vitoria": "#e30613", "bragantino": "#f2f2f2", "athleticopr": "#c8102e", "athleticoparanaense": "#c8102e",
+    "coritiba": "#00544d", "goias": "#006b3f", "juventude": "#00843d", "mirassol": "#f5d000",
+    "realmadrid": "#f2f2f2", "barcelona": "#a50044", "atleticomadrid": "#cb3524", "atleticodemadrid": "#cb3524",
+    "sevilla": "#f2f2f2", "valencia": "#f2f2f2", "villarreal": "#ffe667", "realbetis": "#00954c",
+    "realsociedad": "#0067b1", "athleticclub": "#ee2523", "manchesterunited": "#da291c", "manchestercity": "#6cabdd",
+    "liverpool": "#c8102e", "arsenal": "#ef0107", "chelsea": "#034694", "tottenham": "#f2f2f2",
+    "newcastle": "#111111", "astonvilla": "#670e36", "everton": "#003399", "westham": "#7a263a",
+    "juventus": "#111111", "intermilan": "#0068a8", "internazionale": "#0068a8", "acmilan": "#fb090b",
+    "milan": "#fb090b", "napoli": "#12a0d7", "roma": "#8e1f2f", "lazio": "#87d8f7",
+    "bayernmunchen": "#dc052d", "bayernmunich": "#dc052d", "borussiadortmund": "#fde100", "bayerleverkusen": "#e32221",
+    "parissaintgermain": "#004170", "psg": "#004170", "marseille": "#2faee0", "lyon": "#f2f2f2",
+    "benfica": "#e83030", "porto": "#003e7e", "sportingcp": "#008057", "ajax": "#d2122e",
+    "boca": "#103f79", "riverplate": "#f2f2f2", "alhilal": "#0059a8", "alnassr": "#ffd100", "alittihad": "#f2e600",
+    "intermiami": "#f7b5cd",
+}
+
+
+def cor_do_clube(nome):
+    k = _chave(nome)
+    for c in sorted(CORES_CLUBES, key=len, reverse=True):  # nome mais específico primeiro
+        if c.lower() in k:
+            return rgb(CORES_CLUBES[c])
+    return None
+
+
 def cor_do_escudo(logo):
     """Cor principal do escudo: a cor saturada mais frequente (fundo transparente, branco e preto não contam)."""
     if logo is None:
@@ -466,8 +498,14 @@ def banner(jogo, saida):
     a, v, s, lado, cor = _modelo()
     l_casa = baixar_img(jogo["home"].get("logo"))
     l_fora = baixar_img(jogo["away"].get("logo"))
-    c_casa = cor_do_escudo(l_casa) or rgb(jogo.get("homeColor") or "#1d3b7a")
-    c_fora = cor_do_escudo(l_fora) or rgb(jogo.get("awayColor") or "#0a6b3a")
+    # Cor do time: tabela dos clubes conhecidos > cor oficial da ESPN > cor tirada do escudo
+    def cor_time(t, logo, padrao):
+        c = cor_do_clube(t.get("name"))
+        if c is None and t.get("color"):
+            c = rgb(t["color"])
+        return c or cor_do_escudo(logo) or rgb(padrao)
+    c_casa = cor_time(jogo["home"], l_casa, "#1d3b7a")
+    c_fora = cor_time(jogo["away"], l_fora, "#0a6b3a")
     sat = np.full(v.shape, 0.75, np.float32)
     p_casa = _pintar(c_casa, v, sat)
     p_fora = _pintar(c_fora, v, sat)

@@ -202,7 +202,7 @@ def espn_jogos(esporte, liga, nome_esporte, nome_liga, peso, dia):
             t = x["team"]
             cor = t.get("color")
             return {"name": t.get("displayName"), "logo": t.get("logo"),
-                    "color": f"#{cor}" if cor and cor not in ("000000", "ffffff") else None,
+                    "color": f"#{cor}" if cor else None,
                     "score": int(x["score"]) if estado != "pre" and str(x.get("score", "")).isdigit() else None}
 
         emissoras = sorted({n for b in c.get("broadcasts", []) for n in b.get("names", [])})
@@ -226,7 +226,7 @@ def cores_futebol(dia):
         for x in e["competitions"][0]["competitors"]:
             t = x["team"]
             cor = t.get("color")
-            if cor and cor not in ("000000", "ffffff"):
+            if cor:  # branco e preto também (Real Madrid, Corinthians...)
                 for n in (t.get("displayName"), t.get("shortDisplayName"), t.get("name")):
                     if n:
                         cores[sem_acento(n)] = f"#{cor}"
@@ -293,7 +293,7 @@ def gerar_banners(dias):
                         key=lambda j: -j["importance"])[:250]  # todos os que ainda vão acontecer
     feitos = set()
     for j in escolhidos:
-        nome = f"{j['id']}-v9.jpg"  # v9: só o fundo (cores dos times + logo); escudos e nomes pelo app
+        nome = f"{j['id']}-v10.jpg"  # v10: cores dos times (tabela > ESPN > escudo); só o fundo + logo
         caminho = os.path.join(pasta, nome)
         if not os.path.exists(caminho):
             try:
