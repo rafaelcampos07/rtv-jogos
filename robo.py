@@ -280,12 +280,9 @@ def gerar_banners(dias):
     os.makedirs(pasta, exist_ok=True)
     escolhidos = sorted((j for d in dias.values() for j in d["jogos"]
                          if j["state"] != "post" and (
-                             # futebol com os dois escudos; esportes com arte própria (NBA/NBB/NFL/NHL/vôlei) mesmo
-                             # sem escudo (jogo da agenda brasileira: só os nomes)
-                             (j["sport"] in ("Futebol", "Futebol Feminino") and j["home"].get("logo") and j["away"].get("logo"))
-                             or not j["sport"] in ("Futebol", "Futebol Feminino"))
-                         and (j["sport"].startswith("Futebol") and j["sport"] != "Futebol Americano"
-                              or banners.arte_da_liga(j.get("league"), j["sport"], j.get("country") or "") is not None)),
+                             # todo jogo ganha banner (sem escudo: só os nomes); fora do futebol, só com arte própria
+                             j["sport"].startswith("Futebol") and j["sport"] != "Futebol Americano"
+                             or banners.arte_da_liga(j.get("league"), j["sport"], j.get("country") or "") is not None)),
                         key=lambda j: -j["importance"])[:250]  # todos os que ainda vão acontecer
     feitos = set()
     for j in escolhidos:
