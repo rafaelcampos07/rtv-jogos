@@ -339,6 +339,22 @@ def main():
             mma = velho.get("lutas", [])
         dias[chave] = {"atualizado": int(time.time() * 1000), "jogos": jogos, "lutas": mma or []}
 
+    # Emissoras brasileiras (futebolnatv + meuguia.tv): antes cada aparelho lia esses sites; agora só o robô
+    try:
+        import agenda_br
+        agenda = agenda_br.futebolnatv() + agenda_br.meuguia(agora)
+        for b in agenda:
+            dia_b = datetime.fromtimestamp(b["start"] / 1000, BRT).date().isoformat()
+            if dia_b in dias:
+                agenda_br.juntar(dias[dia_b]["jogos"], [b], importancia)
+        print(f"  agenda brasileira: {len(agenda)} jogos/programas")
+    except Exception as e:  # noqa: BLE001 — site fora do ar não derruba o robô
+        print(f"  agenda brasileira falhou: {e}", file=sys.stderr)
+    for d in dias.values():  # "(F)" da agenda brasileira = feminino
+        for j in d["jogos"]:
+            if j["sport"] == "Futebol" and ("(F)" in j["home"]["name"] or "(F)" in j["away"]["name"]):
+                j["sport"] = "Futebol Feminino"
+
     # A nota é recalculada sempre (também no dia reaproveitado), para valer a regra atual
     for d in dias.values():
         for j in d["jogos"]:
