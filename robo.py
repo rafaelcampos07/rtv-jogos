@@ -282,6 +282,11 @@ def gerar_banners(dias):
     try:
         artes = os.path.join(os.path.dirname(SAIDA) or ".", "artes")
         os.makedirs(artes, exist_ok=True)
+        # Modelo em camadas (o app pinta com as cores dos times) e o mapa de cores dos times
+        banners.camadas_modelo(artes)
+        import cores_times
+        with open(os.path.join(artes, "cores.json"), "w", encoding="utf-8") as f:
+            json.dump(cores_times.CORES, f, separators=(",", ":"))
         # Modelo (cores padrão) para o app montar o card na hora de jogo que não passa pelo robô
         banners._abrir_ajustado(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fundos", "modelo.png"))             .convert("RGB").resize((960, 540)).save(os.path.join(artes, "modelo.jpg"), "JPEG", quality=88, optimize=True)
     except Exception as e:  # noqa: BLE001

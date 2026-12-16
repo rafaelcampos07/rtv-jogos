@@ -396,36 +396,30 @@ def _modelo():
     return _MODELO
 
 
-# Cor principal dos clubes mais vistos (o escudo engana: coroa dourada do Real Madrid, detalhes, fundos).
-# Chave = nome sem acento/espaço contido no nome do time.
-CORES_CLUBES = {
-    "flamengo": "#c4161c", "corinthians": "#111111", "palmeiras": "#006437", "saopaulo": "#d7191c",
-    "santos": "#f2f2f2", "vasco": "#111111", "fluminense": "#870a28", "botafogo": "#111111",
-    "gremio": "#0d80bf", "internacional": "#e4002b", "cruzeiro": "#0033a0", "atleticomineiro": "#111111",
-    "atleticomg": "#111111", "bahia": "#005ca9", "fortaleza": "#0e4c97", "ceara": "#111111", "sport": "#d71920",
-    "vitoria": "#e30613", "bragantino": "#f2f2f2", "athleticopr": "#c8102e", "athleticoparanaense": "#c8102e",
-    "coritiba": "#00544d", "goias": "#006b3f", "juventude": "#00843d", "mirassol": "#f5d000",
-    "realmadrid": "#f2f2f2", "barcelona": "#a50044", "atleticomadrid": "#cb3524", "atleticodemadrid": "#cb3524",
-    "sevilla": "#f2f2f2", "valencia": "#f2f2f2", "villarreal": "#ffe667", "realbetis": "#00954c",
-    "realsociedad": "#0067b1", "athleticclub": "#ee2523", "manchesterunited": "#da291c", "manchestercity": "#6cabdd",
-    "liverpool": "#c8102e", "arsenal": "#ef0107", "chelsea": "#034694", "tottenham": "#f2f2f2",
-    "newcastle": "#111111", "astonvilla": "#670e36", "everton": "#003399", "westham": "#7a263a",
-    "juventus": "#111111", "intermilan": "#0068a8", "internazionale": "#0068a8", "acmilan": "#fb090b",
-    "milan": "#fb090b", "napoli": "#12a0d7", "roma": "#8e1f2f", "lazio": "#87d8f7",
-    "bayernmunchen": "#dc052d", "bayernmunich": "#dc052d", "borussiadortmund": "#fde100", "bayerleverkusen": "#e32221",
-    "parissaintgermain": "#004170", "psg": "#004170", "marseille": "#2faee0", "lyon": "#f2f2f2",
-    "benfica": "#e83030", "porto": "#003e7e", "sportingcp": "#008057", "ajax": "#d2122e",
-    "boca": "#103f79", "riverplate": "#f2f2f2", "alhilal": "#0059a8", "alnassr": "#ffd100", "alittihad": "#f2e600",
-    "intermiami": "#f7b5cd",
-}
+from cores_times import CORES as CORES_CLUBES  # mapa único de cores (também vai para o app em cores.json)
 
 
 def cor_do_clube(nome):
     k = _chave(nome)
     for c in sorted(CORES_CLUBES, key=len, reverse=True):  # nome mais específico primeiro
-        if c.lower() in k:
+        if c in k:
             return rgb(CORES_CLUBES[c])
     return None
+
+
+def camadas_modelo(pasta, largura=960):
+    """Modelo em 3 camadas para o app pintar com as cores dos times (jogos que não passam pelo robô):
+    modelo_base.jpg (linhas, X, faixa; áreas de cor em preto), modelo_esq.png e modelo_dir.png (tons de cinza com a
+    transparência de cada lado; o app multiplica pela cor do time)."""
+    import numpy as np
+    a, v, s, lado, cor = _modelo()
+    alt = round(largura * H / W)
+    base = a * (1 - cor[..., None])
+    Image.fromarray((np.clip(base, 0, 1) * 255).astype("uint8"), "RGB").resize((largura, alt), Image.LANCZOS)         .save(os.path.join(pasta, "modelo_base.jpg"), "JPEG", quality=90, optimize=True)
+    cinza = (np.clip(v / 0.42, 0, 1) * 255).astype("uint8")
+    for nome, alfa in (("modelo_esq.png", cor * (1 - lado)), ("modelo_dir.png", cor * lado)):
+        la = Image.merge("LA", (Image.fromarray(cinza, "L"), Image.fromarray((np.clip(alfa, 0, 1) * 255).astype("uint8"), "L")))
+        la.resize((largura, alt), Image.LANCZOS).save(os.path.join(pasta, nome), optimize=True)
 
 
 def cor_do_escudo(logo):
