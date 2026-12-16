@@ -293,7 +293,7 @@ def gerar_banners(dias):
                         key=lambda j: -j["importance"])[:250]  # todos os que ainda vão acontecer
     feitos = set()
     for j in escolhidos:
-        nome = f"{j['id']}-v10.jpg"  # v10: cores dos times (tabela > ESPN > escudo); só o fundo + logo
+        nome = f"{j['id']}-v11.jpg"  # v11: cores dos times + escudos com brilho e nomes de volta
         caminho = os.path.join(pasta, nome)
         if not os.path.exists(caminho):
             try:
