@@ -1,4 +1,4 @@
-name: Logos TMDB
+name: Dados TMDB
 
 # Uma vez por dia (madrugada de Brasília). Mesmo grupo do robô dos jogos: os dois publicam no gh-pages.
 on:
@@ -27,11 +27,11 @@ jobs:
             git --work-tree=site checkout origin/gh-pages -- . && git reset -q
           fi
 
-      - name: Buscar logos no TMDB
+      - name: Buscar dados do TMDB (fundo, logo, classificação, elenco, semelhantes)
         env:
           TMDB_KEY: ${{ secrets.TMDB_KEY }}
-          SAIDA: site/logos
-        run: python tmdb_logos.py
+          SITE: site
+        run: python tmdb_dados.py
 
       - name: Publicar no GitHub Pages
         run: |
