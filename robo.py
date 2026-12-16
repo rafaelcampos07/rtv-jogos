@@ -275,7 +275,11 @@ def main():
             dias[chave] = velho
             continue
         jogos = []
-        bola = futebol(chave) if CHAVE else None
+        # Economia da cota: de madrugada (1h–7h) o futebol de hoje só é consultado de hora em hora
+        madrugada = dia == hoje and 1 <= agora.hour < 7 and agora.minute >= 30 and velho
+        bola = None if madrugada or not CHAVE else futebol(chave)
+        if madrugada:
+            bola = [j for j in velho["jogos"] if j["sport"] == "Futebol"]
         if bola is None and velho:  # API fora/cota estourada: mantém o futebol anterior
             bola = [j for j in velho["jogos"] if j["sport"] == "Futebol"]
         cores = cores_futebol(dia.strftime("%Y%m%d"))
@@ -285,7 +289,9 @@ def main():
         jogos += bola or []
         for args in ESPN_OUTROS:
             jogos += espn_jogos(*args, dia.strftime("%Y%m%d"))
-        mma = lutas(chave) if CHAVE else None
+        # MMA quase sempre é sexta a domingo: nos outros dias, só a cada 6 h
+        fim_de_semana = dia.weekday() >= 4
+        mma = lutas(chave) if CHAVE and (fim_de_semana or agora.hour % 6 == 0 and agora.minute < 30 or not velho) else None
         if mma is None and velho:
             mma = velho.get("lutas", [])
         dias[chave] = {"atualizado": int(time.time() * 1000), "jogos": jogos, "lutas": mma or []}
