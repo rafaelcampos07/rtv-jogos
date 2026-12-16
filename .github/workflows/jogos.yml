@@ -20,11 +20,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Arquivo anterior (reaproveita "amanhã" entre as consultas de 3 em 3 h)
-      - name: Baixar jogos.json atual
+      # Arquivo anterior e banners já feitos (reaproveita "amanhã" e não refaz imagem)
+      - name: Baixar publicação atual
         run: |
           mkdir -p site
-          git fetch origin gh-pages --depth=1 && git show origin/gh-pages:jogos.json > site/jogos.json || echo "primeira execução"
+          if git fetch origin gh-pages --depth=1; then
+            git --work-tree=site checkout origin/gh-pages -- . && git reset -q
+          else
+            echo "primeira execução"
+          fi
+
+      - name: Instalar Pillow (banners)
+        run: pip install --quiet pillow
 
       - name: Gerar jogos.json
         env:
@@ -40,6 +47,6 @@ jobs:
           git init -q -b gh-pages
           git config user.name "rtv-robo"
           git config user.email "rtv-robo@users.noreply.github.com"
-          git add jogos.json .nojekyll
+          git add -A
           git commit -q -m "jogos $(date -u +%Y-%m-%dT%H:%MZ)"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages

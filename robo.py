@@ -256,6 +256,39 @@ def lutas(dia):
 
 # ---------------------------------------------------------------- principal
 
+BANNERS_URL = "https://rafaelcampos07.github.io/rtv-jogos/banners/"
+
+
+def gerar_banners(dias):
+    """Banner (fundo do campeonato + escudos) dos jogos de futebol mais importantes; reaproveita os já feitos."""
+    try:
+        import banners
+    except Exception as e:  # noqa: BLE001 — sem Pillow: segue sem banners
+        print(f"  sem banners: {e}", file=sys.stderr)
+        return
+    pasta = os.path.join(os.path.dirname(SAIDA) or ".", "banners")
+    os.makedirs(pasta, exist_ok=True)
+    escolhidos = sorted((j for d in dias.values() for j in d["jogos"]
+                         if j["sport"] == "Futebol" and j["importance"] >= 40 and j["state"] != "post"
+                         and j["home"].get("logo") and j["away"].get("logo")),
+                        key=lambda j: -j["importance"])[:16]
+    feitos = set()
+    for j in escolhidos:
+        nome = f"{j['id']}.png"
+        caminho = os.path.join(pasta, nome)
+        if not os.path.exists(caminho):
+            try:
+                banners.banner(j, caminho)
+            except Exception as e:  # noqa: BLE001
+                print(f"  banner {j['id']}: {e}", file=sys.stderr)
+                continue
+        j["banner"] = BANNERS_URL + nome
+        feitos.add(nome)
+    for n in os.listdir(pasta):  # apaga banners de jogos que saíram
+        if n not in feitos:
+            os.remove(os.path.join(pasta, n))
+
+
 def main():
     agora = datetime.now(BRT)
     hoje, amanha = agora.date(), agora.date() + timedelta(days=1)
@@ -304,6 +337,7 @@ def main():
             j["importance"] = importancia(j.get("leagueWeight", 20), j["home"]["name"], j["away"]["name"], j.get("round", ""))
         d["jogos"].sort(key=lambda j: (-j["importance"], j["start"]))
 
+    gerar_banners(dias)
     saida = {"versao": 1, "gerado": int(time.time() * 1000), "fuso": "America/Sao_Paulo",
              "dias": {k: dias[k] for k in sorted(dias)}}
     os.makedirs(os.path.dirname(SAIDA) or ".", exist_ok=True)
